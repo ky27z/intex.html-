@@ -1,0 +1,143 @@
+
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>لعبة التحصيلي المحسنة 3.0</title>
+<style>
+body{font-family:Arial, sans-serif;direction:rtl;text-align:center;background:#eef2f7;margin:0;padding:0;}
+.container{background:white;padding:20px;margin:20px auto;border-radius:12px;width:90%;max-width:800px;box-shadow:0 0 15px rgba(0,0,0,0.2);}
+button{display:block;margin:10px auto;padding:10px 20px;cursor:pointer;font-size:16px;border:none;border-radius:6px;}
+.timer{color:red;font-size:20px;margin:10px 0;}
+.progress{font-weight:bold;margin-bottom:10px;}
+input[type=text]{padding:8px;font-size:16px;width:60%;border-radius:6px;border:1px solid #ccc;}
+h2{margin-bottom:10px;}
+/* ألوان حسب المادة */
+.math{background:#cce5ff;}
+.bio{background:#d4edda;}
+.physics{background:#fff3cd;}
+.chem{background:#f8d7da;}
+.correct{background:#28a745;color:white;}
+.wrong{background:#dc3545;color:white;}
+.progress-bar{height:20px;background:#ddd;border-radius:10px;overflow:hidden;margin:10px 0;}
+.progress-fill{height:100%;width:0%;background:#28a745;text-align:center;color:white;line-height:20px;}
+</style>
+</head>
+<body>
+
+<div class="container" id="startScreen">
+<h2>مرحبًا بك في لعبة التحصيلي</h2>
+<p>أدخل اسمك للبدء:</p>
+<input type="text" id="playerName" placeholder="اسمك هنا">
+<button onclick="startGame()">ابدأ اللعبة</button>
+<p id="bestScore" style="font-weight:bold;color:#007bff;"></p>
+</div>
+
+<div class="container" id="gameScreen" style="display:none;">
+<div class="progress" id="progress"></div>
+<div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+<div id="category"></div>
+<div id="question"></div>
+<div id="answers"></div>
+<div class="timer">الوقت: <span id="time"></span></div>
+<audio id="correctSound" src="https://www.soundjay.com/buttons/sounds/button-3.mp3"></audio>
+<audio id="wrongSound" src="https://www.soundjay.com/buttons/sounds/button-10.mp3"></audio>
+</div>
+
+<div class="container" id="resultScreen" style="display:none;">
+<h2>نتيجتك</h2>
+<div id="result"></div>
+<button onclick="restartGame()">إعادة المحاولة</button>
+<button onclick="changeName()">تغيير الاسم</button>
+<p id="highestScore" style="font-weight:bold;color:#28a745;"></p>
+</div>
+
+<script>
+// ================= بنك الأسئلة 200 سؤال محاكي =================
+let allQuestions = [];
+for(let i=1;i<=50;i++){let level=i<=20?"سهل":i<=35?"متوسط":"صعب";
+allQuestions.push({c:"رياضيات",q:`(${level}) حل المسألة: 2 × ${i} + 5 = ?`,a:[i*2,i*2+3,i*2+5,i*2+1],r:2});}
+let bioQ=["أين يحدث البناء الضوئي؟","ما وظيفة الميتوكندريا؟","ما ناتج الانقسام المنصف؟","أيها يحمل الأكسجين؟","ما ترتيب التصنيف الصحيح؟"];
+for(let i=1;i<=50;i++){let level=i<=20?"سهل":i<=35?"متوسط":"صعب";
+allQuestions.push({c:"أحياء",q:`(${level}) ${bioQ[i%5]}`,a:["خلايا نباتية","إنتاج الطاقة","أربع خلايا","كريات حمراء","مملكة → شعبة → طائفة"],r:i%5});}
+for(let i=1;i<=50;i++){let level=i<=20?"سهل":i<=35?"متوسط":"صعب";
+allQuestions.push({c:"فيزياء",q:`(${level}) جسم يتحرك بسرعة ${i} م/ث لمدة 2 ثانية، ما المسافة المقطوعة؟`,a:[i*2,i*3,i+2,i],r:0});}
+for(let i=1;i<=50;i++){let level=i<=20?"سهل":i<=35?"متوسط":"صعب";
+allQuestions.push({c:"كيمياء",q:`(${level}) ما قيمة pH لمحلول متعادل؟`,a:["7","1","14","0"],r:0});}
+
+// ================= أدوات =================
+function shuffle(arr){return arr.sort(()=>Math.random()-0.5);}
+let questions=[]; let current=0,correct=0,wrong=0,timeLeft=0,timer; let player=""; let highestScore=localStorage.getItem("highestScore")||0;
+document.getElementById("bestScore").innerText=highestScore>0?`أعلى نتيجة سابقة: ${highestScore}%`:"";
+
+// ================= بدء اللعبة =================
+function startGame(){
+player=document.getElementById("playerName").value.trim();
+if(player===""){alert("الرجاء إدخال الاسم");return;}
+document.getElementById("startScreen").style.display="none";
+document.getElementById("gameScreen").style.display="block";
+let subjects=["رياضيات","أحياء","فيزياء","كيمياء"];
+questions=[];
+subjects.forEach(sub=>{let filtered=allQuestions.filter(q=>q.c===sub);questions=questions.concat(shuffle(filtered).slice(0,5));});
+questions=shuffle(questions);current=0;correct=0;wrong=0;showQuestion();
+}
+
+// ================= عرض السؤال =================
+function showQuestion(){
+if(current>=questions.length){endGame();return;}
+let q=questions[current];
+document.getElementById("progress").innerHTML=`${player} - السؤال ${current+1} من 20`;
+document.getElementById("progressFill").style.width=`${Math.round((current/20)*100)}%`;
+document.getElementById("category").innerHTML=`<h3>${q.c}</h3>`;
+document.getElementById("question").innerHTML=q.q;
+let catClass=q.c==="رياضيات"?"math":q.c==="أحياء"?"bio":q.c==="فيزياء"?"physics":"chem";
+document.getElementById("question").className=catClass;
+let ans="";
+q.a.forEach((opt,i)=>{ans+=`<button onclick="check(${i}, this)">${opt}</button>`;});
+document.getElementById("answers").innerHTML=ans;
+startTimer();
+}
+
+// ================= المؤقت =================
+function startTimer(){
+clearInterval(timer);
+timeLeft=Math.floor(Math.random()*6)+15;
+document.getElementById("time").textContent=timeLeft;
+timer=setInterval(()=>{timeLeft--;document.getElementById("time").textContent=timeLeft;if(timeLeft<=0){next();}},1000);
+}
+
+// ================= تحقق الإجابة مع اظهار التصحيح =================
+function check(i, btn){
+clearInterval(timer);
+let q=questions[current]; let buttons=document.querySelectorAll("#answers button");
+buttons.forEach((b,index)=>{b.disabled=true;if(index===q.r){b.classList.add("correct");}if(index===i && i!==q.r){b.classList.add("wrong");}});
+if(i===q.r){correct++;document.getElementById("correctSound").play();}
+else{wrong++;document.getElementById("wrongSound").play();}
+setTimeout(next,1500);
+}
+
+// ================= السؤال التالي =================
+function next(){current++;showQuestion();}
+
+// ================= نهاية اللعبة =================
+function endGame(){
+clearInterval(timer);
+document.getElementById("gameScreen").style.display="none";
+document.getElementById("resultScreen").style.display="block";
+let percent=Math.round((correct/20)*100);
+if(percent>highestScore){highestScore=percent;localStorage.setItem("highestScore",highestScore);}
+document.getElementById("highestScore").innerText=`أعلى نتيجة: ${highestScore}%`;
+let level="";
+if(percent>=90){level="ممتاز 🔥";}else if(percent>=75){level="جيد جدًا 👌";}else if(percent>=50){level="جيد 👍";}else{level="يحتاج مراجعة 📚";}
+document.getElementById("result").innerHTML=`عدد الإجابات الصحيحة: ${correct}<br>عدد الإجابات الخاطئة: ${wrong}<br>النسبة: ${percent}%<br>تقييمك: ${level}`;
+}
+
+// ================= إعادة المحاولة =================
+function restartGame(){document.getElementById("resultScreen").style.display="none";startGame();}
+
+// ================= تغيير الاسم =================
+function changeName(){document.getElementById("resultScreen").style.display="none";document.getElementById("startScreen").style.display="block";document.getElementById("playerName").value="";}
+
+</script>
+</body>
+</html>
